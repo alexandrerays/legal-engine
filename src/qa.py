@@ -20,6 +20,25 @@ def _parse_response(raw: str, nodes: list[NodeWithScore]) -> dict:
     raise ValueError("No JSON found in LLM response")
 
 
+def _normalize_pages(page_raw: object) -> list[int]:
+    """Coerce page values from the LLM or node metadata into a list of ints.
+
+    PDF page labels arrive as strings (e.g. "3"), and the LLM may return
+    labels like "iv" or "3-4". Keep numeric values and skip the rest so a
+    single odd label never drops the whole answer.
+    """
+    values = page_raw if isinstance(page_raw, list) else [page_raw]
+    pages = []
+    for p in values:
+        if isinstance(p, bool):
+            continue
+        if isinstance(p, int):
+            pages.append(p)
+        elif isinstance(p, str) and p.strip().isdigit():
+            pages.append(int(p.strip()))
+    return pages
+
+
 def _build_citations(
     parsed: dict, nodes: list[NodeWithScore]
 ) -> list[Citation]:
@@ -34,12 +53,7 @@ def _build_citations(
             node_id = nodes[source_idx - 1].node.node_id
 
         page_raw = c.get("page_numbers", node_meta.get("page_number", []))
-        if isinstance(page_raw, int):
-            page_numbers = [page_raw]
-        elif isinstance(page_raw, list):
-            page_numbers = [int(p) for p in page_raw]
-        else:
-            page_numbers = []
+        page_numbers = _normalize_pages(page_raw)
 
         citations.append(Citation(
             doc_title=c.get("doc_title", node_meta.get("title", "Unknown")),
