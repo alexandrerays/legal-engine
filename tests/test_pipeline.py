@@ -66,3 +66,27 @@ def test_citation_empty():
     ans = AnswerResult(question="x", answer_text="y", citations=[])
     assert "No citations" in format_citations_text(ans)
     assert "No citations" in format_citations_markdown(ans)
+
+
+def _node(metadata: dict):
+    from llama_index.core.schema import NodeWithScore, TextNode
+
+    return NodeWithScore(node=TextNode(text="x", metadata=metadata), score=1.0)
+
+
+def test_citation_pages_fall_back_to_string_page_label():
+    from src.qa import _build_citations
+
+    node = _node({"doc_id": "abc123", "title": "Act", "page_number": "3"})
+    citations = _build_citations({"citations": [{"source_idx": 1}]}, [node])
+    assert citations[0].page_numbers == [3]
+    assert citations[0].doc_id == "abc123"
+
+
+def test_citation_pages_skip_non_numeric_labels():
+    from src.qa import _build_citations
+
+    node = _node({"doc_id": "abc123", "title": "Act", "page_number": "3"})
+    parsed = {"citations": [{"source_idx": 1, "page_numbers": ["3-4", "iv", 5, "6"]}]}
+    citations = _build_citations(parsed, [node])
+    assert citations[0].page_numbers == [5, 6]
