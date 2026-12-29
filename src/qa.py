@@ -39,21 +39,40 @@ def _normalize_pages(page_raw: object) -> list[int]:
     return pages
 
 
+def _normalize_source_idx(raw: object) -> int:
+    """Coerce the LLM's source index to an int; 0 means no matching excerpt.
+
+    The model sometimes returns the index as a string ("2") or null, which
+    must not crash the answer.
+    """
+    if isinstance(raw, bool):
+        return 0
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip().isdigit():
+        return int(raw.strip())
+    return 0
+
+
 def _build_citations(
     parsed: dict, nodes: list[NodeWithScore]
 ) -> list[Citation]:
     """Convert parsed citation dicts into Citation models with real metadata."""
     citations = []
     for c in parsed.get("citations", []):
-        source_idx = c.get("source_idx", 0)
+        source_idx = _normalize_source_idx(c.get("source_idx", 0))
         node_meta = {}
         node_id = ""
         if 1 <= source_idx <= len(nodes):
             node_meta = nodes[source_idx - 1].node.metadata or {}
             node_id = nodes[source_idx - 1].node.node_id
 
-        page_raw = c.get("page_numbers", node_meta.get("page_number", []))
-        page_numbers = _normalize_pages(page_raw)
+        # Prefer the model's pages, but fall back to the cited node's page when
+        # the model gives none we can use (missing, null, [] or only labels
+        # like "iv"), so a citation never loses its page when we know it.
+        page_numbers = _normalize_pages(c.get("page_numbers"))
+        if not page_numbers:
+            page_numbers = _normalize_pages(node_meta.get("page_number", []))
 
         citations.append(Citation(
             doc_title=c.get("doc_title", node_meta.get("title", "Unknown")),

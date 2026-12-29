@@ -90,3 +90,31 @@ def test_citation_pages_skip_non_numeric_labels():
     parsed = {"citations": [{"source_idx": 1, "page_numbers": ["3-4", "iv", 5, "6"]}]}
     citations = _build_citations(parsed, [node])
     assert citations[0].page_numbers == [5, 6]
+
+
+def test_citation_accepts_string_source_idx():
+    from src.qa import _build_citations
+
+    node = _node({"doc_id": "abc123", "title": "Act", "page_number": "3"})
+    citations = _build_citations({"citations": [{"source_idx": "1"}]}, [node])
+    assert citations[0].doc_id == "abc123"
+    assert citations[0].page_numbers == [3]
+
+
+def test_citation_ignores_non_numeric_source_idx():
+    from src.qa import _build_citations
+
+    node = _node({"doc_id": "abc123", "title": "Act", "page_number": "3"})
+    parsed = {"citations": [{"source_idx": None}, {"source_idx": "first"}]}
+    citations = _build_citations(parsed, [node])
+    assert [c.doc_id for c in citations] == ["", ""]
+
+
+@pytest.mark.parametrize("pages", [None, [], ["iv"]])
+def test_citation_pages_fall_back_when_model_gives_none(pages):
+    from src.qa import _build_citations
+
+    node = _node({"doc_id": "abc123", "title": "Act", "page_number": "7"})
+    parsed = {"citations": [{"source_idx": 1, "page_numbers": pages}]}
+    citations = _build_citations(parsed, [node])
+    assert citations[0].page_numbers == [7]
